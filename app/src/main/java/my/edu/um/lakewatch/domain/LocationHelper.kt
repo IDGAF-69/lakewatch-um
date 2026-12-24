@@ -35,9 +35,9 @@ object LocationHelper {
     }
 
     /** Nearest monitoring point by straight-line distance, for auto-selection in the record flow. */
-    fun <T> nearest(latitude: Double, longitude: Double, items: List<T>,
+    fun <T> nearest(lat: Double, lng: Double, items: List<T>,
                     latOf: (T) -> Double, lngOf: (T) -> Double): T? {
-        val here = Location("").apply { this.latitude = latitude; this.longitude = longitude }
+        val here = Location("").apply { latitude = lat; longitude = lng }
         return items.minByOrNull { item ->
             here.distanceTo(Location("").apply { latitude = latOf(item); longitude = lngOf(item) })
         }

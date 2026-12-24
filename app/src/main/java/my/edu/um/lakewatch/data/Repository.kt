@@ -1,0 +1,141 @@
+package my.edu.um.lakewatch.data
+
+import my.edu.um.lakewatch.domain.HealthScore
+import java.security.MessageDigest
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.UUID
+
+class LakeWatchRepository(private val dao: LakeWatchDao) {
+    val points = dao.observePoints()
+    val observations = dao.observeObservations()
+    val openFlags = dao.observeOpenFlags()
+
+    fun observationsForPoint(pointId: String) = dao.observeObservationsForPoint(pointId)
+
+    suspend fun seedIfEmpty() {
+        if (dao.pointCount() > 0) return
+        val now = System.currentTimeMillis()
+        dao.insertUser(UserEntity("demo-observer", "observer@um.edu.my", "Demo Observer", "coordinator", hash("demo1234"), now))
+        // TODO(group): replace with the 6-8 real monitoring points fixed during fieldwork,
+        // using GPS coordinates captured on site. Coordinates below are campus-area placeholders.
+        dao.insertPoints(listOf(
+            MonitoringPointEntity("lake-a-north", "Lake A — North Bank", "Campus Lake", "Path-side bank", 3.1218, 101.6548, true, "demo-observer", now),
+            MonitoringPointEntity("lake-a-south", "Lake A — South Outlet", "Campus Lake", "Outlet near walkway", 3.1206, 101.6556, true, "demo-observer", now),
+            MonitoringPointEntity("sungai-pantai-bridge", "Sungai Pantai — Bridge", "Sungai Pantai", "Viewed from bridge/path only", 3.1189, 101.6529, true, "demo-observer", now)
+        ))
+    }
+
+    suspend fun recordObservation(
+        point: MonitoringPointEntity, photoUri: String?,
+        latitude: Double = point.latitude, longitude: Double = point.longitude,
+        waterColour: String, litterLevel: String, algaeLevel: String, odourLevel: String,
+        confirmedAiLabels: List<Pair<String, Float>> = emptyList(), previousPointScore: Int?
+    ): ObservationEntity {
+        val now = System.currentTimeMillis()
+        val score = HealthScore.compute(waterColour, litterLevel, algaeLevel, odourLevel, confirmedAiLabels.size)
+        val observation = ObservationEntity(
+            observationId = UUID.randomUUID().toString(),
+            pointId = point.pointId, userId = "demo-observer", photoUri = photoUri,
+            latitude = latitude, longitude = longitude,
+            waterColour = waterColour, litterLevel = litterLevel,
+            algaeLevel = algaeLevel, odourLevel = odourLevel,
+            wildlifeNotes = null, notes = null, healthScore = score,
+            syncStatus = "queued", createdAt = now, updatedAt = now
+        )
+        dao.insertObservation(observation)
+        if (confirmedAiLabels.isNotEmpty()) {
+            dao.insertAiLabels(confirmedAiLabels.map { (label, confidence) ->
+                AiLabelEntity(UUID.randomUUID().toString(), observation.observationId,
+                    label, confidence, "confirmed")
+            })
+        }
+        if (HealthScore.isAnomaly(previousPointScore, score)) {
+            dao.insertAnomalyFlag(AnomalyFlagEntity(
+                flagId = UUID.randomUUID().toString(), pointId = point.pointId,
+                triggeredByObservationId = observation.observationId,
+                previousScore = previousPointScore ?: score, newScore = score,
+                status = "open", coordinatorNote = null, createdAt = now, resolvedAt = null
+            ))
+        }
+        return observation
+    }
+
+    // ---- Local prototype auth (FR1.1). Passwords stored as SHA-256 hashes only.
+    // For production this would move to a real identity provider; never ship
+    // client-side-only auth for real user data.
+    suspend fun register(email: String, displayName: String, role: String, password: String): Result<UserEntity> {
+        val cleanEmail = email.trim().lowercase()
+        if (cleanEmail.isBlank() || password.length < 6)
+            return Result.failure(IllegalArgumentException("Email required; password at least 6 characters."))
+        if (dao.userByEmail(cleanEmail) != null)
+            return Result.failure(IllegalArgumentException("Email already registered. Please log in."))
+        val user = UserEntity(UUID.randomUUID().toString(), cleanEmail,
+            displayName.ifBlank { cleanEmail.substringBefore("@") }, role,
+            hash(password), System.currentTimeMillis())
+        dao.insertUser(user)
+        return Result.success(user)
+    }
+
+    suspend fun login(email: String, password: String): Result<UserEntity> {
+        val user = dao.userByEmail(email.trim().lowercase())
+            ?: return Result.failure(IllegalArgumentException("No account for this email."))
+        if (user.passwordHash != hash(password))
+            return Result.failure(IllegalArgumentException("Incorrect password."))
+        return Result.success(user)
+    }
+
+    suspend fun userById(userId: String): UserEntity? = dao.userById(userId)
+
+    private fun hash(password: String): String =
+        MessageDigest.getInstance("SHA-256").digest(password.toByteArray())
+            .joinToString("") { "%02x".format(it) }
+
+    // ---- Anomaly triage (FR6.2)
+    suspend fun resolveFlag(flagId: String, status: String, note: String?) {
+        dao.updateFlagStatus(flagId, status, note,
+            if (status == "open") null else System.currentTimeMillis())
+    }
+
+    // ---- Summary report export (FR6.3): plain-text/Markdown, shareable as a file.
+    fun buildSummaryReport(
+        points: List<MonitoringPointEntity>,
+        observations: List<ObservationEntity>,
+        flags: List<AnomalyFlagEntity>
+    ): String {
+        val fmt = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
+        val sb = StringBuilder()
+        sb.appendLine("# LakeWatch UM — Water Health Summary")
+        sb.appendLine("Generated ${fmt.format(Date())} · SDG 6.6 campus water-body monitoring")
+        sb.appendLine()
+        sb.appendLine("Health score is a visual-indicator index (0–100), not a laboratory water-quality measurement.")
+        sb.appendLine()
+        sb.appendLine("## Monitoring points (worst first)")
+        val latest = points.map { point ->
+            point to observations.filter { it.pointId == point.pointId }.maxByOrNull { it.createdAt }
+        }.sortedBy { it.second?.healthScore ?: Int.MAX_VALUE }
+        for ((point, obs) in latest) {
+            val count = observations.count { it.pointId == point.pointId }
+            sb.appendLine("- ${point.name} (${point.waterBody}): " +
+                (obs?.let { "${HealthScore.band(it.healthScore)} · ${it.healthScore}" } ?: "no data") +
+                " · $count observation(s)" +
+                (obs?.let { " · last ${fmt.format(Date(it.createdAt))}" } ?: ""))
+        }
+        sb.appendLine()
+        sb.appendLine("## Anomaly flags (${flags.count { it.status == "open" }} open / ${flags.size} total)")
+        for (flag in flags) {
+            val name = points.firstOrNull { it.pointId == flag.pointId }?.name ?: flag.pointId
+            sb.appendLine("- $name: ${flag.previousScore} → ${flag.newScore} · ${flag.status}" +
+                (flag.coordinatorNote?.let { " · $it" } ?: ""))
+        }
+        sb.appendLine()
+        sb.appendLine("## Observations (${observations.size} total)")
+        for (obs in observations.sortedByDescending { it.createdAt }.take(50)) {
+            val name = points.firstOrNull { it.pointId == obs.pointId }?.name ?: obs.pointId
+            sb.appendLine("- ${fmt.format(Date(obs.createdAt))} · $name · score ${obs.healthScore} · " +
+                "water ${obs.waterColour}, litter ${obs.litterLevel}, algae ${obs.algaeLevel}, odour ${obs.odourLevel}")
+        }
+        return sb.toString()
+    }
+}

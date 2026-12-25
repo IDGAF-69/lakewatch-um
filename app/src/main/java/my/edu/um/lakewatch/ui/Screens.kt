@@ -208,8 +208,8 @@ fun MapScreen(points: List<MonitoringPointEntity>, observations: List<Observatio
                             ?.mutate()?.apply {
                                 setTint(bandColor(score).toArgb())
                                 // Default pin is oversized at campus zoom; shrink it.
-                                val w = (intrinsicWidth * 0.55).toInt().coerceAtLeast(24)
-                                val h = (intrinsicHeight * 0.55).toInt().coerceAtLeast(24)
+                                val w = (intrinsicWidth * 0.32).toInt().coerceAtLeast(18)
+                                val h = (intrinsicHeight * 0.32).toInt().coerceAtLeast(18)
                                 setBounds(0, 0, w, h)
                             }
                         title = point.name

@@ -10,6 +10,19 @@
 - Sungai Pantai 2 个点：Campus Reach、Jalan Pantai Baharu Bridge（只在岸上步道/桥上拍摄，不下水、不翻栏杆）
 - Sungai Klang — Abdullah Hukum 1 个校外下游点（Sungai Pantai 最终汇入处附近，桥上拍摄）
 
+点位坐标（2026-12-25 按 OpenStreetMap 水体几何吸附校准，seed v4）：
+
+| 点位 | 纬度 | 经度 | OSM 依据 |
+|---|---|---|---|
+| Tasik Varsiti — North Bank | 3.11934 | 101.65780 | 湖面 way 278003936 内近北岸 |
+| Tasik Varsiti — South Outlet | 3.11886 | 101.65856 | 湖面 way 278003936 内近东南岸 |
+| Tasik Varsiti — West Bank | 3.11938 | 101.65695 | 湖面 way 278003936 内近西岸 |
+| Sungai Anak Air Batu — Bridge | 3.12017 | 101.65526 | 河道 way 138206887 线上 |
+| Rimba Ilmu Stream — Botanic Garden | 3.12953 | 101.65842 | 植物园南缘无名溪流 way 1031930243 线上，现场再校准 |
+| Sungai Pantai — Campus Reach | 3.11820 | 101.66353 | 河道 way 1572261902 线上 |
+| Sungai Pantai — Jalan Pantai Baharu Bridge | 3.11761 | 101.66386 | 河道 way 1572261901 线上 |
+| Sungai Klang — Abdullah Hukum (off-campus) | 3.11764 | 101.67453 | 河道 way 139216938 线上 |
+
 每个点位第一次到访时记录：点位名（自拟，如 Lake-A North Bank）、GPS 坐标（手机地图长按复制）、一张全景照、周边环境一句话（步道/食堂后方/停车场边等）。
 
 ## 每条观测记录什么（与 App 字段一一对应）

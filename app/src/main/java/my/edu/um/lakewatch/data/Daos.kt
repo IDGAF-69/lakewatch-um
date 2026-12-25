@@ -14,6 +14,9 @@ interface LakeWatchDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertPoints(points: List<MonitoringPointEntity>)
 
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertPointsIgnore(points: List<MonitoringPointEntity>)
+
     @Query("SELECT * FROM monitoring_points WHERE isActive = 1 ORDER BY name")
     fun observePoints(): Flow<List<MonitoringPointEntity>>
 
@@ -26,8 +29,8 @@ interface LakeWatchDao {
     @Query("SELECT * FROM observations WHERE pointId = :pointId ORDER BY createdAt ASC")
     fun observeObservationsForPoint(pointId: String): Flow<List<ObservationEntity>>
 
-    @Query("SELECT * FROM observations WHERE syncStatus = 'queued' ORDER BY createdAt ASC")
-    suspend fun queuedObservations(): List<ObservationEntity>
+    @Query("SELECT * FROM observations WHERE syncStatus = 'stored' ORDER BY createdAt ASC")
+    suspend fun storedObservations(): List<ObservationEntity>
 
     @Insert
     suspend fun insertAiLabels(labels: List<AiLabelEntity>)

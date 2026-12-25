@@ -7,7 +7,8 @@ import java.util.Date
 import java.util.Locale
 import java.util.UUID
 
-class LakeWatchRepository(private val dao: LakeWatchDao) {
+class LakeWatchRepository(private val dao: LakeWatchDao,
+                          private val prefs: android.content.SharedPreferences? = null) {
     val points = dao.observePoints()
     val observations = dao.observeObservations()
     val openFlags = dao.observeOpenFlags()
@@ -20,18 +21,27 @@ class LakeWatchRepository(private val dao: LakeWatchDao) {
             dao.insertUser(UserEntity("demo-observer", "observer@um.edu.my", "Demo Observer", "coordinator", hash("demo1234"), now))
         }
         // Demo points sit on the actual water bodies (Tasik Varsiti and
-        // Sungai Anak Air Batu, from OpenStreetMap). Upserted on every launch
-        // (REPLACE by pointId) so existing installs pick up corrected
-        // coordinates; user-added points with other IDs are untouched.
+        // Sungai Anak Air Batu, from OpenStreetMap). One-time upsert when the
+        // seed version changes (so old installs pick up corrected coordinates),
+        // then IGNORE so renames/deactivation/createdAt are never overwritten.
         // TODO(group): fix the final 6-8 points during fieldwork with on-site GPS.
-        dao.insertPoints(listOf(
+        val seedPoints = listOf(
             MonitoringPointEntity("lake-a-north", "Tasik Varsiti — North Bank", "Tasik Varsiti", "Path-side bank", 3.11945, 101.65780, true, "demo-observer", now),
             MonitoringPointEntity("lake-a-south", "Tasik Varsiti — South Outlet", "Tasik Varsiti", "Outlet near walkway", 3.11875, 101.65860, true, "demo-observer", now),
             MonitoringPointEntity("sungai-pantai-bridge", "Sungai Anak Air Batu — Bridge", "Sungai Anak Air Batu", "Viewed from bridge/path only", 3.11990, 101.65520, true, "demo-observer", now)
-        ))
+        )
+        if ((prefs?.getInt("seed_version", 0) ?: 0) < SEED_VERSION) {
+            dao.insertPoints(seedPoints)
+            prefs?.edit()?.putInt("seed_version", SEED_VERSION)?.apply()
+        } else {
+            dao.insertPointsIgnore(seedPoints)
+        }
     }
 
+    companion object { const val SEED_VERSION = 2 }
+
     suspend fun recordObservation(
+        userId: String,
         point: MonitoringPointEntity, photoUri: String?,
         latitude: Double = point.latitude, longitude: Double = point.longitude,
         waterColour: String, litterLevel: String, algaeLevel: String, odourLevel: String,
@@ -41,12 +51,12 @@ class LakeWatchRepository(private val dao: LakeWatchDao) {
         val score = HealthScore.compute(waterColour, litterLevel, algaeLevel, odourLevel, confirmedAiLabels.size)
         val observation = ObservationEntity(
             observationId = UUID.randomUUID().toString(),
-            pointId = point.pointId, userId = "demo-observer", photoUri = photoUri,
+            pointId = point.pointId, userId = userId, photoUri = photoUri,
             latitude = latitude, longitude = longitude,
             waterColour = waterColour, litterLevel = litterLevel,
             algaeLevel = algaeLevel, odourLevel = odourLevel,
             wildlifeNotes = null, notes = null, healthScore = score,
-            syncStatus = "queued", createdAt = now, updatedAt = now
+            syncStatus = "stored", createdAt = now, updatedAt = now
         )
         dao.insertObservation(observation)
         if (confirmedAiLabels.isNotEmpty()) {

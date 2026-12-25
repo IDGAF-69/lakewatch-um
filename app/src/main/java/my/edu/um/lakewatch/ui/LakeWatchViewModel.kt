@@ -15,7 +15,9 @@ import my.edu.um.lakewatch.data.MonitoringPointEntity
 import my.edu.um.lakewatch.data.ObservationEntity
 
 class LakeWatchViewModel(app: Application) : AndroidViewModel(app) {
-    private val repository = LakeWatchRepository(LakeWatchDatabase.get(app).dao())
+    private val repository = LakeWatchRepository(
+        LakeWatchDatabase.get(app).dao(),
+        app.getSharedPreferences("lakewatch_seed", android.content.Context.MODE_PRIVATE))
 
     val points: StateFlow<List<MonitoringPointEntity>> =
         repository.points.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -65,15 +67,20 @@ class LakeWatchViewModel(app: Application) : AndroidViewModel(app) {
     fun latestScore(pointId: String, observations: List<ObservationEntity>): Int? =
         observations.filter { it.pointId == pointId }.maxByOrNull { it.createdAt }?.healthScore
 
-    fun record(point: MonitoringPointEntity, waterColour: String, litter: String,
+    /** Suspends until the row is written; caller shows success/failure UI. */
+    suspend fun record(point: MonitoringPointEntity, waterColour: String, litter: String,
                algae: String, odour: String, previousScore: Int?,
                photoUri: String? = null, latitude: Double? = null, longitude: Double? = null,
-               confirmedAiLabels: List<Pair<String, Float>> = emptyList()) {
-        viewModelScope.launch {
-            repository.recordObservation(
-                point, photoUri,
+               confirmedAiLabels: List<Pair<String, Float>> = emptyList()): Result<ObservationEntity> {
+        val userId = currentUser.value?.userId
+            ?: return Result.failure(IllegalStateException("Please log in first."))
+        return try {
+            Result.success(repository.recordObservation(
+                userId, point, photoUri,
                 latitude ?: point.latitude, longitude ?: point.longitude,
-                waterColour, litter, algae, odour, confirmedAiLabels, previousScore)
+                waterColour, litter, algae, odour, confirmedAiLabels, previousScore))
+        } catch (e: Exception) {
+            Result.failure(e)
         }
     }
 }

@@ -2,4 +2,5 @@
 <paths>
     <cache-path name="observation_photos" path="photos/" />
     <files-path name="observation_photos_files" path="photos/" />
+    <cache-path name="summary_reports" path="reports/" />
 </paths>

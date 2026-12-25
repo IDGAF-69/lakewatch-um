@@ -12,7 +12,7 @@ hotspot map, anomaly flags.
 
 ## What is implemented in this skeleton
 - Room database with the five designed tables (users, monitoring_points,
-  observations, ai_labels, anomaly_flags), offline-first with sync queue fields.
+  observations, ai_labels, anomaly_flags), offline-first, stored on-device (no server sync in this prototype).
 - Health-score formula + anomaly rule (`domain/HealthScore.kt`) with unit tests.
 - Compose UI: real OpenStreetMap via osmdroid (score markers, tap for detail),
   ranked Points list, Point Detail with trend chart, Record flow (system-camera
@@ -20,7 +20,7 @@ hotspot map, anomaly flags.
   FusedLocationProviderClient with nearest-point auto-selection, indicator chips,
   ML Kit on-device AI screening with confirm/reject chips and conflict prompt,
   live score preview, saves to Room incl. confirmed AI labels, auto anomaly flag), Profile with
-  sync/anomaly counts. Bottom navigation + record FAB.
+  observation/anomaly counts. Bottom navigation + record FAB.
 - Local login/register with role selection (SHA-256 hashed passwords, session
   persisted; demo account observer@um.edu.my / demo1234), anomaly triage
   (reviewed/actioned/dismissed), and Markdown summary-report export via the

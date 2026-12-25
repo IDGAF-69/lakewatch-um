@@ -50,7 +50,7 @@ data class ObservationEntity(
     val wildlifeNotes: String?,
     val notes: String?,
     val healthScore: Int,
-    val syncStatus: String = "queued", // queued/synced/failed (NFR2)
+    val syncStatus: String = "stored", // stored on this device; no server sync in prototype
     val createdAt: Long,
     val updatedAt: Long
 )

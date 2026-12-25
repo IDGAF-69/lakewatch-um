@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.items
@@ -40,7 +41,13 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.layout.ContentScale
 import coil.compose.AsyncImage
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlinx.coroutines.launch
 import org.osmdroid.config.Configuration
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
@@ -106,10 +113,56 @@ fun LoginScreen(authError: String?,
 @Composable
 fun ScoreChip(score: Int?) {
     val label = if (score == null) "No data" else "${HealthScore.band(score)} · $score"
-    Surface(color = bandColor(score), shape = RoundedCornerShape(50)) {
-        Text(label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+    // Darker fills / dark text on amber keep contrast >= 4.5:1 (was ~2.2:1).
+    val (bg, fg) = when {
+        score == null -> Color(0xFF5F6368) to Color.White
+        score >= 70 -> Color(0xFF2E7D3B) to Color.White
+        score >= 40 -> Color(0xFFF2C063) to Color(0xFF4A3200)
+        else -> Color(0xFFB3261E) to Color.White
+    }
+    Surface(color = bg, shape = RoundedCornerShape(50)) {
+        Text(label, color = fg, fontSize = 12.sp, fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp))
     }
+}
+
+/** In-app scoring formula (report Section 3): transparent deduction table. */
+@Composable
+fun ScoringDialog(onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("How the health score works") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text("Every observation starts at 100. Points are deducted for " +
+                    "visible indicators only — this is not a laboratory " +
+                    "water-quality measurement.")
+                Spacer(Modifier.height(8.dp))
+                listOf(
+                    "Water colour: greenish −10 · brown −20 · grey −25",
+                    "Floating litter: few items −15 · many items −30",
+                    "Algae cover: patches −10 · extensive −20",
+                    "Odour: mild −10 · strong −20",
+                    "AI-confirmed labels: −5 each, capped at −15"
+                ).forEach { Text("•  $it", fontSize = 13.sp) }
+                Spacer(Modifier.height(8.dp))
+                Text("Bands: Good 70–100 · Moderate 40–69 · Poor below 40. " +
+                    "An anomaly flag is raised when a point drops by 20 or " +
+                    "more, or enters the Poor band.", fontSize = 13.sp)
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Got it") } }
+    )
+}
+
+@Composable
+fun HowScoringButton() {
+    var show by remember { mutableStateOf(false) }
+    TextButton(onClick = { show = true },
+        contentPadding = PaddingValues(horizontal = 0.dp, vertical = 2.dp)) {
+        Text("How scoring works", fontSize = 13.sp)
+    }
+    if (show) ScoringDialog { show = false }
 }
 
 @Composable
@@ -152,7 +205,13 @@ fun MapScreen(points: List<MonitoringPointEntity>, observations: List<Observatio
                         // Colour-coded by latest health band (FR4.1).
                         icon = ContextCompat.getDrawable(
                             context, org.osmdroid.library.R.drawable.marker_default)
-                            ?.mutate()?.apply { setTint(bandColor(score).toArgb()) }
+                            ?.mutate()?.apply {
+                                setTint(bandColor(score).toArgb())
+                                // Default pin is oversized at campus zoom; shrink it.
+                                val w = (intrinsicWidth * 0.55).toInt().coerceAtLeast(24)
+                                val h = (intrinsicHeight * 0.55).toInt().coerceAtLeast(24)
+                                setBounds(0, 0, w, h)
+                            }
                         title = point.name
                         snippet = if (score == null) "No observations yet"
                                   else "${HealthScore.band(score)} · $score"
@@ -175,11 +234,18 @@ fun MapScreen(points: List<MonitoringPointEntity>, observations: List<Observatio
         )
         Spacer(Modifier.height(10.dp))
         Text("Markers show each point's latest health score.", fontSize = 13.sp)
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("● Good 70+", color = GoodGreen, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-            Text("● Moderate 40–69", color = ModerateAmber, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-            Text("● Poor <40", color = PoorRed, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-            Text("● No data", color = Color.Gray, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        Row(Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            listOf("● Good 70+" to GoodGreen, "● Moderate 40–69" to ModerateAmber,
+                "● Poor <40" to PoorRed, "● No data" to Color.Gray).forEach { (label, colour) ->
+                Text(label, color = colour, fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+            }
+        }
+        HowScoringButton()
+        if (points.isEmpty()) {
+            Text("No monitoring points yet. Points appear here once seeded " +
+                "or added by a coordinator.", color = Color.Gray, fontSize = 13.sp)
         }
         Spacer(Modifier.height(6.dp))
         points.forEach { point ->
@@ -193,14 +259,42 @@ fun MapScreen(points: List<MonitoringPointEntity>, observations: List<Observatio
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PointsScreen(points: List<MonitoringPointEntity>, latestScore: (String) -> Int?,
                  onPointClick: (MonitoringPointEntity) -> Unit) {
+    var filter by rememberSaveable { mutableStateOf("All") }
     val ranked = points.sortedBy { latestScore(it.pointId) ?: Int.MAX_VALUE }
+        .filter { point ->
+            val score = latestScore(point.pointId)
+            when (filter) {
+                "Good" -> score != null && score >= 70
+                "Moderate" -> score != null && score in 40..69
+                "Poor" -> score != null && score < 40
+                "No data" -> score == null
+                else -> true
+            }
+        }
     LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
         contentPadding = PaddingValues(bottom = 88.dp)) {
-        item { Text("Monitoring points", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-               Text("Ranked worst first", color = Color.Gray, fontSize = 13.sp) }
+        item {
+            Text("Monitoring points", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text("Ranked worst first · filter by latest band (FR4.2)",
+                color = Color.Gray, fontSize = 13.sp)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("All", "Good", "Moderate", "Poor", "No data").forEach { band ->
+                    FilterChip(selected = filter == band, onClick = { filter = band },
+                        label = { Text(band) })
+                }
+            }
+            HowScoringButton()
+            if (points.isEmpty()) {
+                Text("No monitoring points yet.", color = Color.Gray, fontSize = 13.sp)
+            } else if (ranked.isEmpty()) {
+                Text("No points in the \"$filter\" band yet. Record an observation " +
+                    "or pick another filter.", color = Color.Gray, fontSize = 13.sp)
+            }
+        }
         items(ranked) { point ->
             Card(Modifier.fillMaxWidth().clickable { onPointClick(point) }) {
                 Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -215,11 +309,55 @@ fun PointsScreen(points: List<MonitoringPointEntity>, latestScore: (String) -> I
     }
 }
 
+/** Score-over-time chart with axis labels and inset padding (no clipping). */
+@Composable
+fun TrendChart(observations: List<ObservationEntity>) {
+    val fmt = remember { SimpleDateFormat("d MMM", Locale.US) }
+    Column {
+        Row(Modifier.fillMaxWidth()) {
+            Text("100", fontSize = 11.sp, color = Color.Gray)
+            Spacer(Modifier.weight(1f))
+            Text("score", fontSize = 11.sp, color = Color.Gray)
+        }
+        Canvas(Modifier.fillMaxWidth().height(110.dp).padding(horizontal = 10.dp)) {
+            val padY = 10f
+            fun y(score: Int) = padY + (size.height - 2 * padY) * (1 - score / 100f)
+            // Band guides at 70 / 40.
+            listOf(70 to GoodGreen, 40 to PoorRed).forEach { (value, colour) ->
+                drawLine(colour.copy(alpha = 0.4f), Offset(0f, y(value)),
+                    Offset(size.width, y(value)), strokeWidth = 2f)
+            }
+            val stepX = if (observations.size > 1)
+                size.width / (observations.size - 1) else 0f
+            observations.zipWithNext().forEachIndexed { i, (a, b) ->
+                drawLine(TealPrimary, Offset(i * stepX, y(a.healthScore)),
+                    Offset((i + 1) * stepX, y(b.healthScore)), strokeWidth = 5f)
+            }
+            observations.forEachIndexed { i, obs ->
+                drawCircle(bandColor(obs.healthScore), radius = 8f,
+                    center = Offset(i * stepX, y(obs.healthScore)))
+            }
+        }
+        Row(Modifier.fillMaxWidth()) {
+            Text("0", fontSize = 11.sp, color = Color.Gray)
+            Spacer(Modifier.weight(1f))
+            observations.firstOrNull()?.let {
+                Text(fmt.format(Date(it.createdAt)), fontSize = 11.sp, color = Color.Gray)
+            }
+            Spacer(Modifier.weight(1f))
+            observations.lastOrNull()?.let {
+                Text(fmt.format(Date(it.createdAt)), fontSize = 11.sp, color = Color.Gray)
+            }
+        }
+    }
+}
+
 @Composable
 fun PointDetailScreen(point: MonitoringPointEntity, observations: List<ObservationEntity>,
                       onBack: (() -> Unit)? = null) {
     val mine = observations.filter { it.pointId == point.pointId }.sortedBy { it.createdAt }
     val latest = mine.lastOrNull()
+    val fmt = remember { SimpleDateFormat("d MMM yyyy HH:mm", Locale.US) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         if (onBack != null) {
             TextButton(onClick = onBack, contentPadding = PaddingValues(0.dp)) { Text("← Back") }
@@ -231,22 +369,23 @@ fun PointDetailScreen(point: MonitoringPointEntity, observations: List<Observati
             Text(latest?.healthScore?.toString() ?: "—", fontSize = 40.sp, fontWeight = FontWeight.ExtraBold)
             Spacer(Modifier.width(10.dp)); ScoreChip(latest?.healthScore)
         }
+        if (latest == null) {
+            Text("No observations yet at this point. Tap + to record the first one.",
+                color = Color.Gray, fontSize = 13.sp)
+        }
+        // Latest photo (stored in filesDir, survives cache clearing).
+        latest?.photoUri?.let { uri ->
+            Spacer(Modifier.height(10.dp))
+            AsyncImage(model = Uri.parse(uri), contentDescription = "Latest observation photo",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(16.dp)))
+            Text("Latest photo · ${fmt.format(Date(latest.createdAt))}",
+                fontSize = 12.sp, color = Color.Gray)
+        }
         Spacer(Modifier.height(12.dp))
         Text("Score trend", fontWeight = FontWeight.Bold)
         if (mine.size >= 2) {
-            Canvas(Modifier.fillMaxWidth().height(110.dp)) {
-                val stepX = size.width / (mine.size - 1).coerceAtLeast(1)
-                mine.zipWithNext().forEachIndexed { i, (a, b) ->
-                    drawLine(TealPrimary,
-                        Offset(i * stepX, size.height * (1 - a.healthScore / 100f)),
-                        Offset((i + 1) * stepX, size.height * (1 - b.healthScore / 100f)),
-                        strokeWidth = 5f)
-                }
-                mine.forEachIndexed { i, obs ->
-                    drawCircle(bandColor(obs.healthScore), radius = 8f,
-                        center = Offset(i * stepX, size.height * (1 - obs.healthScore / 100f)))
-                }
-            }
+            TrendChart(mine)
         } else {
             Text("Record at least two observations to see a trend.", color = Color.Gray)
         }
@@ -257,8 +396,26 @@ fun PointDetailScreen(point: MonitoringPointEntity, observations: List<Observati
                     Text("Latest observation", fontWeight = FontWeight.Bold)
                     Text("Water: ${it.waterColour} · Litter: ${it.litterLevel} · Algae: ${it.algaeLevel} · Odour: ${it.odourLevel}",
                         fontSize = 13.sp)
+                    it.wildlifeNotes?.let { w -> Text("Wildlife: $w", fontSize = 13.sp) }
+                    it.notes?.let { n -> Text("Notes: $n", fontSize = 13.sp) }
                     Text("Stored on this device · ID ${it.observationId.take(8)}",
                         fontSize = 13.sp, color = Color.Gray)
+                }
+            }
+        }
+        if (mine.isNotEmpty()) {
+            Spacer(Modifier.height(14.dp))
+            Text("Observation history", fontWeight = FontWeight.Bold)
+            mine.asReversed().forEach { obs ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(fmt.format(Date(obs.createdAt)), fontSize = 13.sp)
+                        Text("water ${obs.waterColour} · litter ${obs.litterLevel} · " +
+                            "algae ${obs.algaeLevel} · odour ${obs.odourLevel}",
+                            fontSize = 12.sp, color = Color.Gray)
+                    }
+                    ScoreChip(obs.healthScore)
                 }
             }
         }
@@ -269,11 +426,68 @@ fun PointDetailScreen(point: MonitoringPointEntity, observations: List<Observati
     }
 }
 
+/** Trends tab: pick a point, see its score trend (not a detail-page trap). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun TrendsScreen(points: List<MonitoringPointEntity>,
+                 observations: List<ObservationEntity>) {
+    var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
+    val point = points.firstOrNull { it.pointId == selectedId } ?: points.firstOrNull()
+    val mine = observations.filter { it.pointId == point?.pointId }
+        .sortedBy { it.createdAt }
+    val fmt = remember { SimpleDateFormat("d MMM yyyy HH:mm", Locale.US) }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+        Text("Score trends", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Text("Pick a monitoring point to see how its score changes over time.",
+            color = Color.Gray, fontSize = 13.sp)
+        Spacer(Modifier.height(10.dp))
+        if (points.isEmpty()) {
+            Text("No monitoring points yet.", color = Color.Gray, fontSize = 13.sp)
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            points.forEach { p ->
+                FilterChip(selected = point?.pointId == p.pointId,
+                    onClick = { selectedId = p.pointId },
+                    label = { Text(p.name.substringAfter("— ").trim()) })
+            }
+        }
+        point?.let {
+            Spacer(Modifier.height(12.dp))
+            Text(it.name, fontWeight = FontWeight.Bold)
+            Text("${mine.size} observation(s)", fontSize = 13.sp, color = Color.Gray)
+            Spacer(Modifier.height(8.dp))
+            when {
+                mine.isEmpty() -> Text(
+                    "No observations yet at this point. Tap + to record the first one.",
+                    color = Color.Gray, fontSize = 13.sp)
+                mine.size == 1 -> Text(
+                    "Only one observation so far (${mine.first().healthScore}). " +
+                    "Record another round to see a trend.",
+                    color = Color.Gray, fontSize = 13.sp)
+                else -> TrendChart(mine)
+            }
+            if (mine.isNotEmpty()) {
+                Spacer(Modifier.height(12.dp))
+                mine.asReversed().forEach { obs ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text(fmt.format(Date(obs.createdAt)),
+                            Modifier.weight(1f), fontSize = 13.sp)
+                        ScoreChip(obs.healthScore)
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(88.dp))
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RecordScreen(points: List<MonitoringPointEntity>, latestScore: (String) -> Int?,
                  onSubmit: (MonitoringPointEntity, String, String, String, String,
-                            String?, Double?, Double?, List<Pair<String, Float>>) -> Unit) {
+                            String?, Double?, Double?, List<Pair<String, Float>>,
+                            String?, String?) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     // Form state survives rotation / process recreation (rememberSaveable).
@@ -292,6 +506,10 @@ fun RecordScreen(points: List<MonitoringPointEntity>, latestScore: (String) -> I
     val longitude: Double? = longitudeText?.toDoubleOrNull()
     var locationStatus by rememberSaveable { mutableStateOf("Location not captured yet") }
     var aiSuggestions by remember { mutableStateOf<List<SuggestedLabel>>(emptyList()) }
+    var aiFailed by remember { mutableStateOf(false) }
+    var wildlifeNotes by rememberSaveable { mutableStateOf("") }
+    var notes by rememberSaveable { mutableStateOf("") }
+    var gpsLoading by remember { mutableStateOf(false) }
     var confirmedLabelsText by rememberSaveable { mutableStateOf("") }
     val confirmedLabels: List<String> =
         if (confirmedLabelsText.isBlank()) emptyList() else confirmedLabelsText.split(",")
@@ -303,18 +521,22 @@ fun RecordScreen(points: List<MonitoringPointEntity>, latestScore: (String) -> I
     LaunchedEffect(photoUriString) {
         val uri = photoUri ?: return@LaunchedEffect
         aiRunning = true
-        aiSuggestions = classifier.classify(context, uri)
-        // Auto-confirm only for a newly chosen photo, not after recreation.
+        val result = classifier.classify(context, uri)
+        aiSuggestions = result.labels
+        aiFailed = result.failed
+        // FR3.2: suggestions start UNconfirmed; observer ticks each label.
+        // A new photo clears previous ticks; recreation keeps user's ticks.
         if (aiForPhoto != photoUriString) {
             aiForPhoto = photoUriString
-            confirmedLabelsText = aiSuggestions.joinToString(",") { it.label }
+            confirmedLabelsText = ""
         }
         aiRunning = false
     }
 
     // Camera: system camera app writing to a FileProvider URI (FR2.1).
     var pendingPhotoUriString by rememberSaveable {
-        val dir = File(context.cacheDir, "photos").apply { mkdirs() }
+        // filesDir (not cacheDir): observation photos must survive cache clearing.
+        val dir = File(context.filesDir, "photos").apply { mkdirs() }
         val file = File(dir, "obs_${System.currentTimeMillis()}.jpg")
         mutableStateOf(
             FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file).toString())
@@ -324,11 +546,33 @@ fun RecordScreen(points: List<MonitoringPointEntity>, latestScore: (String) -> I
         if (success) photoUriString = pendingPhotoUriString
     }
     val galleryLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.GetContent()) { uri -> if (uri != null) photoUriString = uri.toString() }
+        ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            // Copy into filesDir: gallery URIs may lose permission / be deleted.
+            scope.launch {
+                val copied = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val dir = File(context.filesDir, "photos").apply { mkdirs() }
+                        val file = File(dir, "obs_${System.currentTimeMillis()}.jpg")
+                        context.contentResolver.openInputStream(uri)?.use { input ->
+                            file.outputStream().use { input.copyTo(it) }
+                        } ?: error("empty stream")
+                        FileProvider.getUriForFile(context,
+                            context.packageName + ".fileprovider", file).toString()
+                    }.getOrNull()
+                }
+                photoUriString = copied ?: uri.toString()
+            }
+        }
+    }
 
     fun fetchLocation() {
+        if (gpsLoading) return
+        gpsLoading = true
+        locationStatus = "Getting GPS fix… (up to 10 s)"
         scope.launch {
             val location = LocationHelper.currentLocation(context)
+            gpsLoading = false
             if (location != null) {
                 latitudeText = location.latitude.toString()
                 longitudeText = location.longitude.toString()
@@ -338,7 +582,8 @@ fun RecordScreen(points: List<MonitoringPointEntity>, latestScore: (String) -> I
                 LocationHelper.nearest(location.latitude, location.longitude, points,
                     { it.latitude }, { it.longitude })?.let { selectedPointId = it.pointId }
             } else {
-                locationStatus = "No GPS fix — point coordinates will be used"
+                locationStatus = "No GPS fix within 10 s — point coordinates " +
+                    "will be used, or try again outdoors"
             }
         }
     }
@@ -346,7 +591,7 @@ fun RecordScreen(points: List<MonitoringPointEntity>, latestScore: (String) -> I
         ActivityResultContracts.RequestMultiplePermissions()) { fetchLocation() }
 
     LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
-        contentPadding = PaddingValues(bottom = 88.dp)) {
+        contentPadding = PaddingValues(bottom = 32.dp)) {
         item {
             Text("Record observation", fontSize = 20.sp, fontWeight = FontWeight.Bold)
             Text("Photo + GPS + indicators, under a minute (NFR1).", color = Color.Gray, fontSize = 13.sp)
@@ -367,8 +612,14 @@ fun RecordScreen(points: List<MonitoringPointEntity>, latestScore: (String) -> I
                     else permissionLauncher.launch(arrayOf(
                         Manifest.permission.ACCESS_FINE_LOCATION,
                         Manifest.permission.ACCESS_COARSE_LOCATION))
-                }) { Text("Capture GPS") }
+                }, enabled = !gpsLoading) {
+                    Text(if (gpsLoading) "Locating…" else "Capture GPS")
+                }
                 Spacer(Modifier.width(10.dp))
+                if (gpsLoading) {
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(8.dp))
+                }
                 Text(locationStatus, fontSize = 13.sp, color = Color.Gray)
             }
         }
@@ -392,11 +643,18 @@ fun RecordScreen(points: List<MonitoringPointEntity>, latestScore: (String) -> I
                     Text("Take or pick a photo to run on-device litter/pollution screening.",
                         fontSize = 13.sp, color = Color.Gray)
                 aiRunning -> Text("Analysing photo on device…", fontSize = 13.sp)
+                aiFailed ->
+                    Text("AI screening could not run on this photo. " +
+                        "Your manual ratings still apply.",
+                        fontSize = 13.sp, color = PoorRed)
                 aiSuggestions.isEmpty() ->
-                    Text("No litter/pollution signs detected (threshold 0.50). Manual ratings still apply.",
+                    Text("No litter/pollution signs detected (threshold 0.30). " +
+                        "If you can see litter, rate it manually below.",
                         fontSize = 13.sp, color = Color.Gray)
                 else -> {
-                    Text("Tap to confirm or reject each suggestion:", fontSize = 13.sp, color = Color.Gray)
+                    Text("Suggestions only — tap to confirm the ones you can " +
+                        "actually see. Nothing is confirmed by default:",
+                        fontSize = 13.sp, color = Color.Gray)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         aiSuggestions.forEach { suggestion ->
                             FilterChip(
@@ -411,13 +669,23 @@ fun RecordScreen(points: List<MonitoringPointEntity>, latestScore: (String) -> I
                         }
                     }
                     // FR3.2 conflict prompt: AI sees litter but observer rated none (or vice versa).
-                    val aiSeesLitter = confirmedLabels.any { it in setOf("plastic_item", "plastic_bottle", "metal_can", "litter") }
+                    val aiSeesLitter = aiSuggestions.any { it.label in setOf("plastic_item", "plastic_bottle", "metal_can", "litter") }
                     if (aiSeesLitter && litter == "none") {
                         Text("AI detected litter but you rated litter as None — please double-check.",
                             color = PoorRed, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
+        }
+        item {
+            Text("Wildlife & notes (optional)", fontWeight = FontWeight.Bold)
+            OutlinedTextField(wildlifeNotes, { wildlifeNotes = it },
+                label = { Text("Wildlife seen, e.g. fish, birds, monitor lizard") },
+                modifier = Modifier.fillMaxWidth())
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(notes, { notes = it },
+                label = { Text("Notes, e.g. smell near drain, recent rain") },
+                modifier = Modifier.fillMaxWidth())
         }
         item {
             val preview = HealthScore.compute(colour, litter, algae, odour, confirmedLabels.size)
@@ -436,7 +704,8 @@ fun RecordScreen(points: List<MonitoringPointEntity>, latestScore: (String) -> I
                     onSubmit(it, colour, litter, algae, odour,
                         photoUriString, latitude, longitude,
                         aiSuggestions.filter { s -> s.label in confirmedLabels }
-                            .map { s -> s.label to s.confidence })
+                            .map { s -> s.label to s.confidence },
+                        wildlifeNotes.ifBlank { null }, notes.ifBlank { null })
                 }
             }, modifier = Modifier.fillMaxWidth(),
                 enabled = point != null && hasEvidence) { Text("Submit observation") }

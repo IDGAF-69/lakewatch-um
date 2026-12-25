@@ -26,4 +26,17 @@ class HealthScoreTest {
         assertTrue(HealthScore.isAnomaly(45, 38))   // enters Poor
         assertFalse(HealthScore.isAnomaly(80, 72))  // small change
     }
+    @Test fun anomalyDropBoundary() {
+        assertTrue(HealthScore.isAnomaly(80, 60))   // drop of exactly 20 triggers
+        assertFalse(HealthScore.isAnomaly(80, 61))  // drop of 19 does not
+    }
+    @Test fun anomalyPoorBandBoundary() {
+        assertFalse(HealthScore.isAnomaly(59, 40))  // exactly 40 is Moderate, drop 19
+        assertFalse(HealthScore.isAnomaly(null, 40)) // exactly 40 is not Poor
+        assertTrue(HealthScore.isAnomaly(null, 39))  // 39 is Poor
+    }
+    @Test fun anomalyWithNoPreviousScore() {
+        assertFalse(HealthScore.isAnomaly(null, 85)) // first observation, healthy
+        assertTrue(HealthScore.isAnomaly(null, 30))  // first observation already Poor
+    }
 }

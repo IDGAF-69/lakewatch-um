@@ -48,12 +48,15 @@ fun LakeWatchApp(vm: LakeWatchViewModel = viewModel()) {
             onRegister = { email, name, role, password -> vm.register(email, name, role, password) })
         return
     }
-    BackHandler(enabled = selectedPoint != null) { selectedPoint = null }
+    // Detail only overlays Map/Points; switching tab always clears it, so
+    // Trends/Profile can never be trapped behind a point detail page.
+    val detailPoint = if (tab == "map" || tab == "points") selectedPoint else null
+    BackHandler(enabled = detailPoint != null) { selectedPoint = null }
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
-        topBar = { TopAppBar(title = { Text(selectedPoint?.name ?: "LakeWatch UM") },
+        topBar = { TopAppBar(title = { Text(detailPoint?.name ?: "LakeWatch UM") },
             navigationIcon = {
-                if (selectedPoint != null) {
+                if (detailPoint != null) {
                     IconButton(onClick = { selectedPoint = null }) {
                         Icon(Icons.Filled.ArrowBack, contentDescription = "Back")
                     }
@@ -62,8 +65,11 @@ fun LakeWatchApp(vm: LakeWatchViewModel = viewModel()) {
             colors = TopAppBarDefaults.topAppBarColors(
                 containerColor = TealPrimary, titleContentColor = androidx.compose.ui.graphics.Color.White)) },
         floatingActionButton = {
-            FloatingActionButton(onClick = { tab = "record"; selectedPoint = null }) {
-                Icon(Icons.Filled.Add, contentDescription = "Record observation")
+            // Hidden on Record so it never covers the submit button.
+            if (tab != "record") {
+                FloatingActionButton(onClick = { tab = "record"; selectedPoint = null }) {
+                    Icon(Icons.Filled.Add, contentDescription = "Record observation")
+                }
             }
         },
         bottomBar = {
@@ -80,14 +86,15 @@ fun LakeWatchApp(vm: LakeWatchViewModel = viewModel()) {
         }
     ) { padding ->
         androidx.compose.foundation.layout.Box(Modifier.padding(padding)) {
-            val point = selectedPoint
+            val point = detailPoint
             when {
                 point != null -> PointDetailScreen(point, observations) { selectedPoint = null }
                 tab == "map" -> MapScreen(points, observations, latestScore) { selectedPoint = it }
                 tab == "points" -> PointsScreen(points, latestScore) { selectedPoint = it }
-                tab == "record" -> RecordScreen(points, latestScore) { p, c, l, a, o, photo, lat, lng, labels ->
+                tab == "record" -> RecordScreen(points, latestScore) { p, c, l, a, o, photo, lat, lng, labels, wildlife, notes ->
                     scope.launch {
-                        vm.record(p, c, l, a, o, latestScore(p.pointId), photo, lat, lng, labels)
+                        vm.record(p, c, l, a, o, latestScore(p.pointId), photo, lat, lng, labels,
+                            wildlife, notes)
                             .onSuccess { obs ->
                                 tab = "map"; selectedPoint = null
                                 snackbarHostState.showSnackbar(
@@ -100,11 +107,7 @@ fun LakeWatchApp(vm: LakeWatchViewModel = viewModel()) {
                             }
                     }
                 }
-                tab == "trends" -> {
-                    val first = points.firstOrNull()
-                    if (first != null) PointDetailScreen(first, observations)
-                    else Text("No monitoring points yet.")
-                }
+                tab == "trends" -> TrendsScreen(points, observations)
                 else -> ProfileScreen(currentUser, observations, points, flags,
                     onResolveFlag = { flagId, status -> vm.resolveFlag(flagId, status) },
                     onExport = { vm.summaryReport() },

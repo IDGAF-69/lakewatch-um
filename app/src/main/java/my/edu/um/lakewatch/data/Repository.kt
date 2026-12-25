@@ -12,6 +12,7 @@ class LakeWatchRepository(private val dao: LakeWatchDao,
     val points = dao.observePoints()
     val observations = dao.observeObservations()
     val openFlags = dao.observeOpenFlags()
+    val allFlags = dao.observeAllFlags()
 
     fun observationsForPoint(pointId: String) = dao.observeObservationsForPoint(pointId)
 
@@ -45,7 +46,8 @@ class LakeWatchRepository(private val dao: LakeWatchDao,
         point: MonitoringPointEntity, photoUri: String?,
         latitude: Double = point.latitude, longitude: Double = point.longitude,
         waterColour: String, litterLevel: String, algaeLevel: String, odourLevel: String,
-        confirmedAiLabels: List<Pair<String, Float>> = emptyList(), previousPointScore: Int?
+        confirmedAiLabels: List<Pair<String, Float>> = emptyList(), previousPointScore: Int?,
+        wildlifeNotes: String? = null, notes: String? = null
     ): ObservationEntity {
         val now = System.currentTimeMillis()
         val score = HealthScore.compute(waterColour, litterLevel, algaeLevel, odourLevel, confirmedAiLabels.size)
@@ -55,7 +57,8 @@ class LakeWatchRepository(private val dao: LakeWatchDao,
             latitude = latitude, longitude = longitude,
             waterColour = waterColour, litterLevel = litterLevel,
             algaeLevel = algaeLevel, odourLevel = odourLevel,
-            wildlifeNotes = null, notes = null, healthScore = score,
+            wildlifeNotes = wildlifeNotes?.trim()?.ifBlank { null },
+            notes = notes?.trim()?.ifBlank { null }, healthScore = score,
             syncStatus = "stored", createdAt = now, updatedAt = now
         )
         dao.insertObservation(observation)
@@ -65,7 +68,10 @@ class LakeWatchRepository(private val dao: LakeWatchDao,
                     label, confidence, "confirmed")
             })
         }
-        if (HealthScore.isAnomaly(previousPointScore, score)) {
+        // Dedup: one open flag per point. Repeated poor observations update
+        // the picture via the latest score, not by stacking duplicate flags.
+        if (HealthScore.isAnomaly(previousPointScore, score) &&
+            dao.openFlagCountForPoint(point.pointId) == 0) {
             dao.insertAnomalyFlag(AnomalyFlagEntity(
                 flagId = UUID.randomUUID().toString(), pointId = point.pointId,
                 triggeredByObservationId = observation.observationId,
@@ -148,7 +154,9 @@ class LakeWatchRepository(private val dao: LakeWatchDao,
         for (obs in observations.sortedByDescending { it.createdAt }.take(50)) {
             val name = points.firstOrNull { it.pointId == obs.pointId }?.name ?: obs.pointId
             sb.appendLine("- ${fmt.format(Date(obs.createdAt))} · $name · score ${obs.healthScore} · " +
-                "water ${obs.waterColour}, litter ${obs.litterLevel}, algae ${obs.algaeLevel}, odour ${obs.odourLevel}")
+                "water ${obs.waterColour}, litter ${obs.litterLevel}, algae ${obs.algaeLevel}, odour ${obs.odourLevel}" +
+                (obs.wildlifeNotes?.let { " · wildlife: $it" } ?: "") +
+                (obs.notes?.let { " · notes: $it" } ?: ""))
         }
         return sb.toString()
     }

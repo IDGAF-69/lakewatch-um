@@ -25,6 +25,8 @@ class LakeWatchViewModel(app: Application) : AndroidViewModel(app) {
         repository.observations.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val openFlags = repository.openFlags
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val allFlags = repository.allFlags
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private val prefs = app.getSharedPreferences("lakewatch_session", android.content.Context.MODE_PRIVATE)
     val currentUser = MutableStateFlow<UserEntity?>(null)
@@ -61,7 +63,7 @@ class LakeWatchViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun summaryReport(): String = repository.buildSummaryReport(
-        points.value, observations.value, openFlags.value)
+        points.value, observations.value, allFlags.value)
 
     /** Latest score per point (null = no observations yet). */
     fun latestScore(pointId: String, observations: List<ObservationEntity>): Int? =
@@ -71,14 +73,16 @@ class LakeWatchViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun record(point: MonitoringPointEntity, waterColour: String, litter: String,
                algae: String, odour: String, previousScore: Int?,
                photoUri: String? = null, latitude: Double? = null, longitude: Double? = null,
-               confirmedAiLabels: List<Pair<String, Float>> = emptyList()): Result<ObservationEntity> {
+               confirmedAiLabels: List<Pair<String, Float>> = emptyList(),
+               wildlifeNotes: String? = null, notes: String? = null): Result<ObservationEntity> {
         val userId = currentUser.value?.userId
             ?: return Result.failure(IllegalStateException("Please log in first."))
         return try {
             Result.success(repository.recordObservation(
                 userId, point, photoUri,
                 latitude ?: point.latitude, longitude ?: point.longitude,
-                waterColour, litter, algae, odour, confirmedAiLabels, previousScore))
+                waterColour, litter, algae, odour, confirmedAiLabels, previousScore,
+                wildlifeNotes, notes))
         } catch (e: Exception) {
             Result.failure(e)
         }

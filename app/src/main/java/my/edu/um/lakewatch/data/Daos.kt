@@ -41,6 +41,9 @@ interface LakeWatchDao {
     @Query("SELECT * FROM anomaly_flags WHERE status = 'open' ORDER BY createdAt DESC")
     fun observeOpenFlags(): Flow<List<AnomalyFlagEntity>>
 
+    @Query("SELECT COUNT(*) FROM anomaly_flags WHERE pointId = :pointId AND status = 'open'")
+    suspend fun openFlagCountForPoint(pointId: String): Int
+
     @Query("SELECT * FROM users WHERE email = :email LIMIT 1")
     suspend fun userByEmail(email: String): UserEntity?
 

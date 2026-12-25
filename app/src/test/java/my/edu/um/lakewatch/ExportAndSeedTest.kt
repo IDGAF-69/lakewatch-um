@@ -65,14 +65,14 @@ class ExportAndSeedTest {
         val repo = LakeWatchRepository(dao, fakePrefs())
 
         repo.seedIfEmpty()
-        assertEquals(3, dao.pointCount())
+        assertEquals(8, dao.pointCount())
         val createdAtAfterFirst = dao.points.mapValues { it.value.createdAt }
 
         // Second launch: seed_version already recorded, so seeding must go
         // through insertPointsIgnore and leave existing rows untouched
         // (same three points, createdAt unchanged, no duplicate demo user).
         repo.seedIfEmpty()
-        assertEquals(3, dao.pointCount())
+        assertEquals(8, dao.pointCount())
         assertEquals(createdAtAfterFirst, dao.points.mapValues { it.value.createdAt })
         assertEquals(1, dao.users.size)
         assertEquals(

@@ -514,6 +514,7 @@ fun RecordScreen(points: List<MonitoringPointEntity>, latestScore: (String) -> I
     val confirmedLabels: List<String> =
         if (confirmedLabelsText.isBlank()) emptyList() else confirmedLabelsText.split(",")
     var aiForPhoto by rememberSaveable { mutableStateOf<String?>(null) }
+    var aiAppliedNote by rememberSaveable { mutableStateOf("") }
     var aiRunning by remember { mutableStateOf(false) }
     val classifier = remember { MlKitPhotoClassifier() }
 
@@ -529,6 +530,7 @@ fun RecordScreen(points: List<MonitoringPointEntity>, latestScore: (String) -> I
         if (aiForPhoto != photoUriString) {
             aiForPhoto = photoUriString
             confirmedLabelsText = ""
+            aiAppliedNote = ""
         }
         aiRunning = false
     }
@@ -652,17 +654,30 @@ fun RecordScreen(points: List<MonitoringPointEntity>, latestScore: (String) -> I
                         "If you can see litter, rate it manually below.",
                         fontSize = 13.sp, color = Color.Gray)
                 else -> {
-                    Text("Suggestions only — tap to confirm the ones you can " +
-                        "actually see. Nothing is confirmed by default:",
-                        fontSize = 13.sp, color = Color.Gray)
+                    Text("AI found possible litter/pollution — tap a label to confirm " +
+                        "the ones you can actually see. Confirming applies it to your " +
+                        "ratings and score; nothing is confirmed by default:",
+                        fontSize = 13.sp, fontWeight = FontWeight.Bold)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         aiSuggestions.forEach { suggestion ->
                             FilterChip(
                                 selected = suggestion.label in confirmedLabels,
                                 onClick = {
-                                    confirmedLabelsText = (if (suggestion.label in confirmedLabels)
-                                        confirmedLabels - suggestion.label
-                                    else confirmedLabels + suggestion.label).joinToString(",")
+                                    val litterLabels = setOf("plastic_item", "plastic_bottle", "metal_can", "litter")
+                                    if (suggestion.label in confirmedLabels) {
+                                        confirmedLabelsText = (confirmedLabels - suggestion.label).joinToString(",")
+                                        aiAppliedNote = "AI label removed — your manual Litter rating is unchanged."
+                                    } else {
+                                        confirmedLabelsText = (confirmedLabels + suggestion.label).joinToString(",")
+                                        if (suggestion.label in litterLabels && litter == "none") {
+                                            litter = "few"
+                                            aiAppliedNote = "AI suggestion applied to Litter (Few items) — you can change it below."
+                                        } else if (suggestion.label in litterLabels) {
+                                            aiAppliedNote = "AI label confirmed — Litter already rated, score updated."
+                                        } else {
+                                            aiAppliedNote = "AI label confirmed — score updated."
+                                        }
+                                    }
                                 },
                                 label = { Text("${suggestion.label} %.0f%%".format(suggestion.confidence * 100)) }
                             )
@@ -670,6 +685,9 @@ fun RecordScreen(points: List<MonitoringPointEntity>, latestScore: (String) -> I
                     }
                     // FR3.2 conflict prompt: AI sees litter but observer rated none (or vice versa).
                     val aiSeesLitter = aiSuggestions.any { it.label in setOf("plastic_item", "plastic_bottle", "metal_can", "litter") }
+                    if (aiAppliedNote.isNotEmpty()) {
+                        Text(aiAppliedNote, color = GoodGreen, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    }
                     if (aiSeesLitter && litter == "none") {
                         Text("AI detected litter but you rated litter as None — please double-check.",
                             color = PoorRed, fontSize = 13.sp, fontWeight = FontWeight.Bold)

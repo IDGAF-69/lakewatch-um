@@ -191,8 +191,8 @@ fun MapScreen(points: List<MonitoringPointEntity>, observations: List<Observatio
                     mapView = this
                     setTileSource(TileSourceFactory.MAPNIK)
                     setMultiTouchControls(true)
-                    controller.setZoom(17.0)
-                    // Universiti Malaya campus centre (approx.) — recentres on points below.
+                    controller.setZoom(15.0)
+                    // UM campus and nearby rivers — recentres on the average of points below.
                     controller.setCenter(GeoPoint(3.1193, 101.6573))
                 }
             },

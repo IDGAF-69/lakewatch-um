@@ -21,15 +21,25 @@ class LakeWatchRepository(private val dao: LakeWatchDao,
         if (dao.pointCount() == 0) {
             dao.insertUser(UserEntity("demo-observer", "observer@um.edu.my", "Demo Observer", "coordinator", hash("demo1234"), now))
         }
-        // Demo points sit on the actual water bodies (Tasik Varsiti and
-        // Sungai Anak Air Batu, from OpenStreetMap). One-time upsert when the
-        // seed version changes (so old installs pick up corrected coordinates),
-        // then IGNORE so renames/deactivation/createdAt are never overwritten.
-        // TODO(group): fix the final 6-8 points during fieldwork with on-site GPS.
+        // Eight seed points on the verified water bodies in and around UM:
+        // Tasik Varsiti (campus lake), Sungai Anak Air Batu and Sungai Pantai
+        // (rivers through/beside campus), the Rimba Ilmu stream, and one
+        // off-campus downstream point on Sungai Klang near Abdullah Hukum,
+        // where Sungai Pantai eventually joins it. Coordinates from
+        // OpenStreetMap / published sampling locations / place records;
+        // recalibrate each point on site during fieldwork. One-time upsert
+        // when the seed version changes (so old installs pick up new points
+        // without losing observations), then IGNORE so renames/deactivation/
+        // createdAt are never overwritten.
         val seedPoints = listOf(
             MonitoringPointEntity("lake-a-north", "Tasik Varsiti — North Bank", "Tasik Varsiti", "Path-side bank", 3.11945, 101.65780, true, "demo-observer", now),
             MonitoringPointEntity("lake-a-south", "Tasik Varsiti — South Outlet", "Tasik Varsiti", "Outlet near walkway", 3.11875, 101.65860, true, "demo-observer", now),
-            MonitoringPointEntity("sungai-pantai-bridge", "Sungai Anak Air Batu — Bridge", "Sungai Anak Air Batu", "Viewed from bridge/path only", 3.11990, 101.65520, true, "demo-observer", now)
+            MonitoringPointEntity("lake-a-west", "Tasik Varsiti — West Bank", "Tasik Varsiti", "Varsity Lake Park shore", 3.11940, 101.65685, true, "demo-observer", now),
+            MonitoringPointEntity("sungai-pantai-bridge", "Sungai Anak Air Batu — Bridge", "Sungai Anak Air Batu", "Viewed from bridge/path only", 3.11990, 101.65520, true, "demo-observer", now),
+            MonitoringPointEntity("rimba-ilmu-stream", "Rimba Ilmu Stream — Botanic Garden", "Rimba Ilmu Stream", "Natural stream in Rimba Ilmu; recalibrate on site", 3.13075, 101.65814, true, "demo-observer", now),
+            MonitoringPointEntity("sungai-pantai-campus", "Sungai Pantai — Campus Reach", "Sungai Pantai", "Concrete channel beside Tasik Varsiti; bank/path only", 3.11824, 101.66359, true, "demo-observer", now),
+            MonitoringPointEntity("sungai-pantai-jalan-bridge", "Sungai Pantai — Jalan Pantai Baharu Bridge", "Sungai Pantai", "Viewed from bridge only", 3.11762, 101.66388, true, "demo-observer", now),
+            MonitoringPointEntity("sungai-klang-abdullah-hukum", "Sungai Klang — Abdullah Hukum (off-campus)", "Sungai Klang", "Off-campus downstream point near Abdullah Hukum bridge", 3.11780, 101.67030, true, "demo-observer", now)
         )
         if ((prefs?.getInt("seed_version", 0) ?: 0) < SEED_VERSION) {
             dao.insertPoints(seedPoints)
@@ -39,7 +49,7 @@ class LakeWatchRepository(private val dao: LakeWatchDao,
         }
     }
 
-    companion object { const val SEED_VERSION = 2 }
+    companion object { const val SEED_VERSION = 3 }
 
     suspend fun recordObservation(
         userId: String,

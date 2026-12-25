@@ -6,11 +6,14 @@ hotspot map, anomaly flags.
 
 ## Open and run
 1. Open this folder in Android Studio (Giraffe or newer), let Gradle sync.
-2. Run on an emulator or device (minSdk 26). On first launch the app seeds three
-   monitoring points on the real water bodies — Tasik Varsiti (North Bank and
-   South Outlet) and Sungai Anak Air Batu (Bridge) — with coordinates taken from
-   OpenStreetMap; recalibrate them on site during fieldwork and fix the final
-   point set in `data/Repository.kt` (`seedIfEmpty`).
+2. Run on an emulator or device (minSdk 26). On first launch the app seeds eight
+   monitoring points on the verified water bodies in and around UM — Tasik
+   Varsiti (North Bank, South Outlet, West Bank), Sungai Anak Air Batu
+   (Bridge), the Rimba Ilmu stream, Sungai Pantai (Campus Reach and Jalan
+   Pantai Baharu Bridge), and one off-campus downstream point on Sungai Klang
+   near Abdullah Hukum. Coordinates come from OpenStreetMap, published sampling
+   locations and place records; recalibrate them on site during fieldwork
+   (`data/Repository.kt`, `seedIfEmpty`).
 3. Gradle wrapper: `gradle/wrapper/gradle-wrapper.properties` (Gradle 8.7),
    `gradlew` and `gradlew.bat` are in the repo, but the binary
    `gradle/wrapper/gradle-wrapper.jar` is not. Opening the project in Android

@@ -5,9 +5,10 @@
 
 ## 点位选择（6–8 个，到了现场按实际可达性定）
 
-- 校园湖区不同岸段 3–4 个点（入水口、出水口、步道边、桥边）
-- Sungai Pantai 可达河段 2 个点（只在岸上步道拍摄，不下水、不翻栏杆）
-- 宿舍/学院附近的池塘或排水渠汇入点 1–2 个
+- Tasik Varsiti 3 个点：North Bank、South Outlet、West Bank（步道边拍摄）
+- Sungai Anak Air Batu — Bridge 1 个点；Rimba Ilmu Stream 1 个点（植物园内自然溪流，现场校准坐标）
+- Sungai Pantai 2 个点：Campus Reach、Jalan Pantai Baharu Bridge（只在岸上步道/桥上拍摄，不下水、不翻栏杆）
+- Sungai Klang — Abdullah Hukum 1 个校外下游点（Sungai Pantai 最终汇入处附近，桥上拍摄）
 
 每个点位第一次到访时记录：点位名（自拟，如 Lake-A North Bank）、GPS 坐标（手机地图长按复制）、一张全景照、周边环境一句话（步道/食堂后方/停车场边等）。
 

@@ -14,7 +14,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.launch
 import my.edu.um.lakewatch.data.MonitoringPointEntity
+import my.edu.um.lakewatch.domain.HealthScore
 import my.edu.um.lakewatch.ui.*
 
 class MainActivity : ComponentActivity() {
@@ -32,6 +34,8 @@ fun LakeWatchApp(vm: LakeWatchViewModel = viewModel()) {
     val flags by vm.openFlags.collectAsState()
     val currentUser by vm.currentUser.collectAsState()
     val authError by vm.authError.collectAsState()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
     var tab by remember { mutableStateOf("map") }
     var selectedPoint by remember { mutableStateOf<MonitoringPointEntity?>(null) }
     val latestScore: (String) -> Int? = { vm.latestScore(it, observations) }
@@ -43,6 +47,7 @@ fun LakeWatchApp(vm: LakeWatchViewModel = viewModel()) {
         return
     }
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = { TopAppBar(title = { Text("LakeWatch UM") },
             colors = TopAppBarDefaults.topAppBarColors(
                 containerColor = TealPrimary, titleContentColor = androidx.compose.ui.graphics.Color.White)) },
@@ -72,6 +77,12 @@ fun LakeWatchApp(vm: LakeWatchViewModel = viewModel()) {
                 tab == "points" -> PointsScreen(points, latestScore) { selectedPoint = it }
                 tab == "record" -> RecordScreen(points, latestScore) { p, c, l, a, o, photo, lat, lng, labels ->
                     vm.record(p, c, l, a, o, latestScore(p.pointId), photo, lat, lng, labels)
+                    val score = HealthScore.compute(c, l, a, o, labels.size)
+                    tab = "map"; selectedPoint = null
+                    scope.launch {
+                        snackbarHostState.showSnackbar(
+                            "Observation saved ✓ ${p.name} · score $score (${HealthScore.band(score)})")
+                    }
                 }
                 tab == "trends" -> {
                     val first = points.firstOrNull()

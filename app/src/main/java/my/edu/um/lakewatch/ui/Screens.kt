@@ -121,7 +121,9 @@ fun MapScreen(points: List<MonitoringPointEntity>, observations: List<Observatio
     DisposableEffect(mapView) {
         val mv = mapView
         mv?.onResume()
-        onDispose { mv?.onPause(); mv?.onDetach() }
+        // No onDetach here: it tears down the MapView repository, and any
+        // Marker created afterwards crashes in MarkerInfoWindow (NPE).
+        onDispose { mv?.onPause() }
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         Text("Campus water health", fontSize = 20.sp, fontWeight = FontWeight.Bold)

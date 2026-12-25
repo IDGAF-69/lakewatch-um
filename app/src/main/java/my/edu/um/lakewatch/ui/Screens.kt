@@ -203,14 +203,22 @@ fun MapScreen(points: List<MonitoringPointEntity>, observations: List<Observatio
                     val marker = Marker(map).apply {
                         position = GeoPoint(point.latitude, point.longitude)
                         // Colour-coded by latest health band (FR4.1).
+                        // osmdroid redraws markers at intrinsic size, ignoring
+                        // drawable bounds, so scale the bitmap itself to 32%.
                         icon = ContextCompat.getDrawable(
                             context, org.osmdroid.library.R.drawable.marker_default)
-                            ?.mutate()?.apply {
-                                setTint(bandColor(score).toArgb())
-                                // Default pin is oversized at campus zoom; shrink it.
-                                val w = (intrinsicWidth * 0.32).toInt().coerceAtLeast(18)
-                                val h = (intrinsicHeight * 0.32).toInt().coerceAtLeast(18)
-                                setBounds(0, 0, w, h)
+                            ?.mutate()?.let { d ->
+                                d.setTint(bandColor(score).toArgb())
+                                val bmp = android.graphics.Bitmap.createBitmap(
+                                    d.intrinsicWidth, d.intrinsicHeight,
+                                    android.graphics.Bitmap.Config.ARGB_8888)
+                                d.setBounds(0, 0, bmp.width, bmp.height)
+                                d.draw(android.graphics.Canvas(bmp))
+                                val w = (bmp.width * 0.32).toInt().coerceAtLeast(18)
+                                val h = (bmp.height * 0.32).toInt().coerceAtLeast(18)
+                                android.graphics.drawable.BitmapDrawable(
+                                    context.resources,
+                                    android.graphics.Bitmap.createScaledBitmap(bmp, w, h, true))
                             }
                         title = point.name
                         snippet = if (score == null) "No observations yet"

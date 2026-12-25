@@ -125,7 +125,7 @@ fun MapScreen(points: List<MonitoringPointEntity>, observations: List<Observatio
                     setMultiTouchControls(true)
                     controller.setZoom(16.0)
                     // Universiti Malaya campus centre (approx.) — recentres on points below.
-                    controller.setCenter(GeoPoint(3.1213, 101.6559))
+                    controller.setCenter(GeoPoint(3.1193, 101.6573))
                 }
             },
             update = { map ->

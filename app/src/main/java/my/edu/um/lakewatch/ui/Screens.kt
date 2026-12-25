@@ -524,6 +524,7 @@ fun RecordScreen(points: List<MonitoringPointEntity>, latestScore: (String) -> I
     var aiForPhoto by rememberSaveable { mutableStateOf<String?>(null) }
     var aiAppliedNote by rememberSaveable { mutableStateOf("") }
     var aiRunning by remember { mutableStateOf(false) }
+    var cameraError by rememberSaveable { mutableStateOf("") }
     val classifier = remember { MlKitPhotoClassifier() }
 
     // AI photo screening (Module 3): run on-device whenever a photo is chosen.
@@ -612,8 +613,24 @@ fun RecordScreen(points: List<MonitoringPointEntity>, latestScore: (String) -> I
                 Spacer(Modifier.height(8.dp))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { cameraLauncher.launch(Uri.parse(pendingPhotoUriString)) }) { Text("Take photo") }
+                Button(onClick = {
+                    // Fresh file per shot so the AI effect reruns on the new URI.
+                    runCatching {
+                        val dir = File(context.filesDir, "photos").apply { mkdirs() }
+                        val file = File(dir, "obs_${System.currentTimeMillis()}.jpg")
+                        pendingPhotoUriString = FileProvider.getUriForFile(
+                            context, context.packageName + ".fileprovider", file).toString()
+                        cameraError = ""
+                        cameraLauncher.launch(Uri.parse(pendingPhotoUriString))
+                    }.onFailure {
+                        cameraError = "Camera unavailable on this device — " +
+                            "use From gallery instead."
+                    }
+                }) { Text("Take photo") }
                 OutlinedButton(onClick = { galleryLauncher.launch("image/*") }) { Text("From gallery") }
+            }
+            if (cameraError.isNotEmpty()) {
+                Text(cameraError, color = Color(0xFFB3261E), fontSize = 13.sp)
             }
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {

@@ -76,7 +76,12 @@ class ExportAndSeedTest {
         assertEquals(createdAtAfterFirst, dao.points.mapValues { it.value.createdAt })
         assertEquals(1, dao.users.size)
         assertEquals(
-            setOf("lake-a-north", "lake-a-south", "sungai-pantai-bridge"),
+            setOf(
+                "lake-a-north", "lake-a-south", "lake-a-west",
+                "sungai-pantai-bridge", "rimba-ilmu-stream",
+                "sungai-pantai-campus", "sungai-pantai-jalan-bridge",
+                "sungai-klang-abdullah-hukum"
+            ),
             dao.points.keys
         )
     }

@@ -44,17 +44,13 @@ flags, recent observations) shared through the Android share sheet.
 Offline-first — all data is stored on the device in a Room database
 (users, monitoring points, observations, AI labels, anomaly flags), so the
 app works at the water's edge without a connection.
-Screenshots
-Map	Record & AI screening	Point detail	Trends
-screenshot to be added	screenshot to be added	screenshot to be added	screenshot to be added
+
 How to run
 Requirements:
-
 Android Studio (Giraffe or newer) with JDK 17 or 21 set as the Gradle
 JDK (the bundled JBR 25 is not compatible with Gradle 8.7).
 An emulator or Android device running Android 8.0 (API 26) or above.
 Steps:
-
 Clone this repository and open the folder in Android Studio.
 Let Gradle sync finish. The Gradle wrapper scripts and properties
 (Gradle 8.7) are in the repo; the binary gradle-wrapper.jar is not —
@@ -64,7 +60,6 @@ Run the app. On first launch it seeds the eight monitoring points listed
 above (coordinates from OpenStreetMap, to be recalibrated on site during
 fieldwork).
 Demo account:
-
 Email: observer@um.edu.my
 Password: demo1234
 You can also register a new local account on the login screen. Accounts and
@@ -76,6 +71,7 @@ docs/requirements.md — functional and non-functional requirements
 docs/ui-and-database-design.md — screen and database design
 docs/field-observation-protocol.md — how field observations are collected
 docs/architecture.md — system architecture overview
+
 Known limitations
 The health score is a simple, self-defined formula for prototype
 validation, not an official water-quality index.
@@ -83,6 +79,7 @@ AI screening uses a general-purpose image-labeling model, so it can miss
 pollution or suggest wrong labels — that is why every label needs human
 confirmation.
 Data stays on one device; multi-device sync is future work.
+
 AI usage note
 This prototype was drafted with AI assistance. Per the course AI policy
 (Level 2), tools, prompts and verification steps are recorded in the report's

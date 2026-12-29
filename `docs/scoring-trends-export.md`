@@ -1,0 +1,76 @@
+Scoring, Trends and Export
+
+Every observation gets a health score from 0 to 100. The score is a
+visual-indicator index built from what the observer records in the field —
+water colour, litter, algae, odour and human-confirmed AI photo labels.
+It is not a laboratory water-quality measurement.
+
+## How the score is calculated
+
+The score starts at 100 and deductions stack:
+
+| Indicator | Level | Deduction |
+| --- | --- | --- |
+| Water colour | Greenish | −10 |
+| Water colour | Brown | −20 |
+| Water colour | Grey | −25 |
+| Litter | Few | −15 |
+| Litter | Many | −30 |
+| Algae | Patches | −10 |
+| Algae | Extensive | −20 |
+| Odour | Mild | −10 |
+| Odour | Strong | −20 |
+| Confirmed AI labels | Each label | −5, capped at −15 |
+
+The result is clamped to 0–100, so it can never go below zero. Only AI
+labels the observer confirms count; unconfirmed suggestions do not change
+the score. The Record screen shows a live preview of the score before the
+observation is saved.
+
+## Score bands
+
+| Band | Score | Meaning |
+| --- | --- | --- |
+| Good | 70–100 | Few visible pollution signs |
+| Moderate | 40–69 | Some litter, algae, discolouration or odour |
+| Poor | Below 40 | Heavy visible pollution signs |
+
+The same 70 / 40 cut-offs are used everywhere: map marker colours, the
+Points list filter, and the guide lines on the trend chart. A score means
+the same thing on every screen.
+
+## Anomaly flags
+
+An observation raises an anomaly flag when either rule fires:
+
+- the new score is below 40 (Poor band), or
+- the score dropped by 20 or more compared with the previous observation
+  at the same point.
+
+Flags stay open until a coordinator reviews them, so a sudden worsening at
+a point is not lost between field rounds.
+
+## Trends
+
+The Trends tab lets the user pick a monitoring point and see its score
+over time as a line chart (0–100), with guide lines at 70 and 40 so band
+crossings are visible at a glance. A point needs at least two observations
+before a trend line is drawn; with one observation the screen shows that
+single score and says so. The point detail page shows the same chart plus
+the full observation and photo history.
+
+## Summary export
+
+The app can export a plain-text / Markdown summary report that can be
+shared as a file. The report contains:
+
+- every monitoring point, worst score first, with its band, latest score,
+  observation count and last-visit time (points with no data are marked
+  "no data" and sorted last);
+- all anomaly flags, with the score change (previous → new), status and
+  any coordinator note;
+- a header noting the score is a visual-indicator index, not a laboratory
+  measurement.
+
+Worst-first ordering means the points that need attention are at the top
+of the report without any manual sorting.
